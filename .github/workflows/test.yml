@@ -9,6 +9,11 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 -m unittest -v
       - run: sudo env CRAZYCHESS_SOURCE_DIR="$PWD" bash install.sh
+      - name: Install using the published one-line command
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -o pipefail
+          curl --retry 5 --retry-all-errors -fsSL https://raw.githubusercontent.com/blogerandrey-ux/crazychess-server/v1.0.0/install.sh | sudo bash
       - name: Two clients, restart, operator controls and repeat installation
         run: |
           sudo crazychess address

@@ -67,6 +67,21 @@ class RoomsTest(unittest.TestCase):
         self.store.admin('close', second)
         self.assertFalse(self.store.admin('list'))
 
+    def test_two_live_boards_and_independent_pause(self):
+        one = self.create(self.a, color='w')['code']
+        two = self.create(self.c, color='w', crazy=True, minutes=15)['code']
+        first = self.call('join', self.b, one)
+        second = self.call('join', 'f'*64, two)
+        self.call('move', self.a, one, version=first['version'], start=[6,4], end=[4,4])
+        self.store.admin('pause', one)
+        moved = self.call('move', self.c, two, version=second['version'], start=[6,3], end=[4,3])
+        self.assertEqual(moved['state']['board'][4][3], 'wP')
+        self.assertEqual(moved['state']['board'][6][4], 'wP')
+        self.assertEqual(moved['phase'], 'active')
+        paused = self.call('sync', self.b, one)
+        self.assertEqual(paused['phase'], 'paused')
+        self.assertIsNone(paused['state']['board'][4][3])
+
 
 if __name__ == '__main__':
     unittest.main()
