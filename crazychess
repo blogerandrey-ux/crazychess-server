@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -eu
+if (( EUID != 0 )); then exec sudo -- "$0" "$@"; fi
+unit=crazychess.service
+hostfile=/etc/crazychess/public-host
+rooms() { runuser -u crazychess -- /usr/bin/python3 -B /opt/crazychess/current/server.py "$@"; }
+address() {
+    local host pin
+    host=$(cat "$hostfile")
+    pin=$(openssl x509 -in /etc/crazychess/server.crt -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')
+    printf '%s:7348#%s\n' "$host" "$pin"
+}
+set_host() {
+    if [[ ! "$1" =~ ^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$ ]]; then
+        echo 'Введите домен или IPv4 без протокола и порта.' >&2; return 1
+    fi
+    printf '%s\n' "$1" > "$hostfile"
+    address
+}
+run() {
+    case "$1" in
+      list) rooms list ;;
+      pause|resume|close) rooms "$1" "${2:?Укажите код комнаты}" ;;
+      start|stop|restart) systemctl "$1" "$unit" ;;
+      status) systemctl --no-pager status "$unit" ;;
+      logs) journalctl -u "$unit" -n 50 --no-pager ;;
+      address) address ;;
+      host) set_host "${2:?Укажите внешний адрес}" ;;
+      *) echo 'Команды: list, pause КОД, resume КОД, close КОД, start, stop, restart, status, logs, address, host ДОМЕН'; return 2 ;;
+    esac
+}
+if (( $# )); then run "$@"; exit; fi
+while true; do
+    printf '\nCrazyChess · %s\n' "$(systemctl is-active "$unit" || true)"
+    printf '%s\n' '1  Комнаты' '2  Приостановить комнату' '3  Продолжить комнату' '4  Завершить комнату' \
+      '5  Запустить службу' '6  Остановить службу' '7  Статус' '8  Журнал' \
+      '9  Адрес для игроков' '10 Задать внешний IPv4 или домен' '0  Выход'
+    read -rp '> ' choice || exit 0
+    case "$choice" in
+      1) run list || true ;;
+      2|3|4)
+        rooms list || continue
+        read -rp 'Код комнаты: ' code || exit 0
+        case "$choice" in
+          2) run pause "$code" || true ;;
+          3) run resume "$code" || true ;;
+          4) read -rp 'Завершить партию? [y/N] ' yes || exit 0
+             if [[ "$yes" == y ]]; then run close "$code" || true; fi ;;
+        esac ;;
+      5) run start || true ;;
+      6) read -rp 'Отключить сервер для всех игроков? [y/N] ' yes || exit 0
+         if [[ "$yes" == y ]]; then run stop || true; fi ;;
+      7) run status || true ;;
+      8) run logs || true ;;
+      9) address ;;
+      10) read -rp 'Публичный адрес: ' host || exit 0; set_host "$host" || true ;;
+      0) exit 0 ;;
+      *) echo 'Выберите пункт меню.' ;;
+    esac
+done

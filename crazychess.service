@@ -1,0 +1,20 @@
+[Unit]
+Description=CrazyChess multiplayer rooms
+After=network.target
+
+[Service]
+User=crazychess
+Group=crazychess
+ExecStart=/usr/bin/python3 -B -u /opt/crazychess/current/server.py serve
+Restart=on-failure
+RestartSec=2
+StateDirectory=crazychess
+StateDirectoryMode=0750
+UMask=0077
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
